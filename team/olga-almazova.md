@@ -1,3 +1,3 @@
 # Olga Almazova
 
-Planned feature: Compare internet connectivity across regions using visualizations of network and facility counts.
+Planned feature: Identify the top industry verticals for venture capital investment by comparing investment activity across sectors.
