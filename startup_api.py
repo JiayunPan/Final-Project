@@ -1,0 +1,93 @@
+"""Startup dataset API, separate from the existing movie API."""
+
+import io
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+
+import pandas as pd
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+
+from data_pipeline.startup_processing import STARTUP_COLUMNS, prepare_startups, summarize_industries
+
+
+app = FastAPI(title="Startup API", version="1.0.0")
+DATABASE_PATH = Path("data/startups.db")
+COLUMNS = list(STARTUP_COLUMNS.values())
+
+
+@contextmanager
+def open_database():
+    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(DATABASE_PATH)
+    connection.row_factory = sqlite3.Row
+    try:
+        with connection:
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS startups ("
+                "startup_name TEXT, industry TEXT, funding_rounds INTEGER, "
+                "funding_amount_musd REAL, valuation_musd REAL, revenue_musd REAL, "
+                "employees INTEGER, market_share_pct REAL, profitable INTEGER, "
+                "year_founded INTEGER, region TEXT, exit_status TEXT)"
+            )
+            yield connection
+    finally:
+        connection.close()
+
+
+def records(data):
+    return data.astype(object).where(pd.notna(data), None).to_dict(orient="records")
+
+
+@app.get("/health")
+def health_check():
+    return {"status": "ok", "version": "1.0.0"}
+
+
+@app.post("/startups/upload")
+async def upload_startups(file: UploadFile = File(...)):
+    if Path(file.filename or "").suffix.lower() != ".csv":
+        raise HTTPException(status_code=400, detail="Only CSV files are supported.")
+    try:
+        data = pd.read_csv(io.BytesIO(await file.read()))
+        cleaned = prepare_startups(data)
+        if cleaned.empty:
+            raise ValueError("CSV must contain at least one valid startup.")
+    except (ValueError, pd.errors.ParserError, UnicodeDecodeError) as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    rows = cleaned.astype(object).where(pd.notna(cleaned), None)
+    placeholders = ", ".join(["?"] * len(COLUMNS))
+    with open_database() as connection:
+        connection.execute("DELETE FROM startups")
+        connection.executemany(
+            f"INSERT INTO startups ({', '.join(COLUMNS)}) VALUES ({placeholders})",
+            list(rows.itertuples(index=False, name=None)),
+        )
+    return {"filename": file.filename, "rows_before": len(data), "rows_after": len(cleaned)}
+
+
+@app.get("/startups")
+def get_startups(industry: str | None = None, limit: int = Query(default=100, ge=1, le=5000)):
+    with open_database() as connection:
+        if industry is None:
+            total = connection.execute("SELECT COUNT(*) FROM startups").fetchone()[0]
+            rows = connection.execute("SELECT * FROM startups ORDER BY rowid LIMIT ?", (limit,)).fetchall()
+        else:
+            total = connection.execute(
+                "SELECT COUNT(*) FROM startups WHERE industry = ? COLLATE NOCASE", (industry,)
+            ).fetchone()[0]
+            rows = connection.execute(
+                "SELECT * FROM startups WHERE industry = ? COLLATE NOCASE ORDER BY rowid LIMIT ?",
+                (industry, limit),
+            ).fetchall()
+    return {"data": [dict(row) for row in rows], "total_rows": total}
+
+
+@app.get("/industries")
+def get_industries():
+    with open_database() as connection:
+        data = pd.read_sql_query("SELECT * FROM startups", connection)
+    if data.empty:
+        return {"data": []}
+    return {"data": records(summarize_industries(data))}

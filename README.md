@@ -94,3 +94,17 @@ pytest # (tests to be added)
 - Olga Almazova
 - Jiayun Pan
 - Adriana Tarazona Villaverde
+
+## Startup Processing API
+
+Install the requirements above, then run `uvicorn startup_api:app --reload` and
+open `http://127.0.0.1:8000/docs`. Use `POST /startups/upload` to upload
+`data/startup_data.csv`, `GET /startups` to list or filter by industry, and
+`GET /industries` to compare startup counts and total and average funding in
+millions of USD. The data is saved in `data/startups.db`.
+
+The pipeline checks the startup columns and numeric values, removes exact
+duplicates and rows missing a startup name or industry, and preserves other
+missing values. It does not automatically remove outliers, because large
+funding amounts can be valid. Industry funding totals describe this dataset;
+they do not measure investment returns or constitute investment advice.
