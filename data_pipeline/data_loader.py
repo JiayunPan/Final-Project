@@ -4,7 +4,6 @@ from pathlib import Path
 import logging
 import pandas as pd
 import json
-import yaml
 
 
 # Do not call logging.basicConfig() here.
@@ -37,6 +36,8 @@ def load_yaml(filepath):
     """Load a YAML file into a Python object.
     filepath is a Path object.
     """
+    import yaml
+
     with open(filepath, "r") as f:
         config = yaml.safe_load(f)
     logger.info("Loaded YAML file: %s", filepath)
