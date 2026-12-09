@@ -38,7 +38,7 @@ those endpoints to render interactive charts.
 | Winnie | Company comparison | Compare companies by growth, financial performance, and competitive positioning |
 | Olga Almazova | Industry / sector analysis | Identify top industry verticals by comparing investment activity across sectors |
 | Jiayun Pan | Funding trends by founding year | View total funding and number of startups per founding year, with an industry / region filter (cached endpoint) |
-| Adriana Tarazona Villaverde | _TBD_ | _TBD_ |
+| Adriana Tarazona Villaverde | Outcome profiling and capital efficiency | Compare startups by exit status or profitability, see median funding, valuation, and value per dollar raised, and rank a top 10 by that ratio |
 
 _PR links for each feature will be added here as they are merged._
 
@@ -108,3 +108,65 @@ duplicates and rows missing a startup name or industry, and preserves other
 missing values. It does not automatically remove outliers, because large
 funding amounts can be valid. Industry funding totals describe this dataset;
 they do not measure investment returns or constitute investment advice.
+
+## Outcome Profiling (Adriana Tarazona Villaverde)
+
+This feature asks which startups turn funding into value. It splits the companies by an outcome, compares a typical company in each group, plots every company, and ranks the highest valuation-per-dollar-raised. The groups can look similar. That is a result, not something the page hides.
+
+The page does not read the database. It sends HTTP requests to the API, and the API reads `data/startups.db`.
+
+### What the page shows
+
+`app/outcomes.py` is the Streamlit page. Run the API first, upload `data/startup_data.csv` once through `POST /startups/upload`, then start the page:
+
+```bash
+uvicorn startup_api:app --reload --port 8000
+streamlit run app/outcomes.py
+```
+
+The page opens at `http://localhost:8501`. On startup it calls `GET /health` on ports 8000, 8001, and 8002 and fills the sidebar with the first one that answers. Set `STARTUP_API_URL` to skip that search.
+
+Widgets:
+
+- **API address** is a sidebar text box. Every later request goes to that address.
+- **Split by** is a select box with `Exit status` or `Profitable`. Exit status groups companies into Private, Acquired, and IPO. Profitable groups them into not profitable (`0`) and profitable (`1`).
+- **Industry** is a select box. `All industries` sends no industry filter. The other choices come from `GET /industries`.
+
+Sections, from top to bottom:
+
+- **Group Comparison** shows one card per group. Each card has the company count and the median funding, valuation, valuation multiple, revenue multiple, and employees. Cards other than the reference group also show the percent gap versus that reference. The reference is Private, or Not profitable. Those percents are computed in the page from the two medians.
+- **Funding vs. Valuation** is a log-log scatter of every company in the current filter. Funding is the horizontal axis and valuation is the vertical axis. Color is the outcome selected in **Split by**.
+- **Top 10 by Capital Efficiency** is a table ranked by valuation divided by funding. The page requests it with `limit=10` and `min_funding=1`, so a company that raised less than $1M stays out of this table.
+- A limitations note at the bottom: valuation is an estimate, the ratio ignores how long the company took, medians do not describe the spread, and the gaps are associations rather than causes.
+
+### Aggregation
+
+`summarize_outcomes(data, dimension)` in `data_pipeline/startup_processing.py` does the group math. `dimension` must be `profitable` or `exit_status`. Any other value raises `ValueError`. Rows with `funding_amount_musd` of 0 or less are dropped before the division. Each remaining row gets `valuation_musd / funding_amount_musd` and `revenue_musd / funding_amount_musd`. The function groups by the chosen column and returns the count plus the median of funding, valuation, both multiples, and employees, rounded to two decimals.
+
+### API endpoints
+
+Both routes are in `startup_api.py`. Industry filters use `COLLATE NOCASE` and `?` placeholders. A bad `dimension` becomes HTTP 400.
+
+`GET /outcomes/compare?dimension=&industry=`
+
+Reads the `startups` table, keeps one industry when `industry` is present, and calls `summarize_outcomes`. The response model is `OutcomeCompareResponse`: `dimension`, plus `data`, a list of `OutcomeSummary`. Each summary has `startup_count`, `median_funding_musd`, `median_valuation_musd`, `median_valuation_multiple`, `median_revenue_multiple`, and `median_employees`. The group label is `exit_status` or `profitable`, and the unused one is left out.
+
+`GET /startups/efficiency?limit=&min_funding=&industry=`
+
+This route is SQL only. It keeps rows with funding at least `min_funding` and greater than 0, and with a non-null valuation. It orders by `valuation_musd / funding_amount_musd` descending. `limit` defaults to 10 and must be from 1 to 50. `min_funding` defaults to 1. The response model is `EfficiencyResponse`: `min_funding`, plus `data`, a list of `EfficiencyRow` with the company name, industry, funding, valuation, employees, profitable flag, exit status, and `valuation_multiple` rounded to two decimals.
+
+The page also uses the existing `GET /health`, `GET /industries`, and `GET /startups` routes. `GET /startups` supplies the points for the scatter, with `limit=5000`.
+
+### Response models
+
+`src/models.py` holds the Pydantic models FastAPI uses as `response_model`. They describe the JSON and appear in the docs at `/docs`. The models for this feature are `OutcomeSummary`, `OutcomeCompareResponse`, `EfficiencyRow`, and `EfficiencyResponse`. The same file also describes the shared routes: `HealthResponse`, `StartupUploadResponse`, `Startup`, `StartupListResponse`, `IndustrySummary`, and `IndustryListResponse`.
+
+### Libraries and other technical details
+
+- **FastAPI** and **Uvicorn** serve the API. **Pydantic** validates the responses.
+- **SQLite**, through the `sqlite3` standard library, stores the table in `data/startups.db`. `open_database()` creates the table if it is missing.
+- **pandas** builds the group medians. The efficiency ranking stays in SQL.
+- **Streamlit** renders the page. **httpx** performs its GET requests. **Altair**, installed with Streamlit, draws the log-log scatter. **pandas** turns the ranking JSON into the table.
+- `src/middleware.py` logs each request and adds an `X-Request-ID` header. It is registered on the app with `app.middleware("http")(log_requests)`.
+- The page theme is the dark theme in `.streamlit/config.toml`.
+- `streamlit` and `httpx` are listed in `requirements.txt` with the existing FastAPI and pandas requirements.
