@@ -1,16 +1,9 @@
 import pandas as pd
+from .startup_processing import prepare_startups, NUMERIC_COLUMNS
 from sklearn.cluster import KMeans
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import silhouette_score
 
-numeric_columns = [
-    "Funding Rounds",
-    "Funding Amount (M USD)",
-    "Valuation (M USD)",
-    "Revenue (M USD)",
-    "Employees",
-    "Market Share (%)"
-]
 
 def calculate_correlation(df, columns):
     """Calculate Pearson correlation for every pair of selected startup variables."""
@@ -26,10 +19,10 @@ def filter_companies(df, industry="All", region="All"):
     """Filter startups by selected industry and region."""
 
     if industry != "All":
-        df = df[df["Industry"] == industry]
+        df = df[df["industry"] == industry]
 
     if region != "All":
-        df = df[df["Region"] == region]
+        df = df[df["region"] == region]
 
     return df
 
@@ -40,7 +33,7 @@ def perform_clustering(df, columns, k = 4):
     if k < 2 or k >= len(df):
         raise ValueError("Invalid number of clusters.")
 
-    df = df.copy()
+    df = df.dropna(subset=columns).copy()
 
     X = df[columns]
 
@@ -62,24 +55,28 @@ def perform_clustering(df, columns, k = 4):
 
 def main():
     df = pd.read_csv("data/startup_data.csv")
-    print(df["Industry"].unique())
-    print(df["Region"].unique())
-# Test filter feature:
+    df = prepare_startups(df)
+
+    print(df["industry"].unique())
+    print(df["region"].unique())
+
+    # Test filter feature
     df = filter_companies(df, industry="IoT")
 
     print("Number of companies:", len(df))
-    print(df["Industry"].unique())
+    print(df["industry"].unique())
 
-    print(df[numeric_columns].dtypes)
-    print(df[numeric_columns].isnull().sum())
+    print(df[NUMERIC_COLUMNS].dtypes)
+    print(df[NUMERIC_COLUMNS].isnull().sum())
 
-# Correlation Calculation
-    correlation = calculate_correlation(df, numeric_columns)
-    print(correlation.round(2))
-# K-cluster
+    # Correlation calculation
+    correlation = calculate_correlation(df, NUMERIC_COLUMNS)
+    print(correlation.round(2).to_string())
+
+    # K-means clustering
     selected_columns = [
-        "Funding Amount (M USD)",
-        "Valuation (M USD)"
+        "funding_amount_musd",
+        "valuation_musd"
     ]
 
     clustered_df, score = perform_clustering(df, selected_columns, k=4)
@@ -88,9 +85,10 @@ def main():
         print("Silhouette Score:", round(score, 3))
     else:
         print("Silhouette Score: unavailable")
-    print(clustered_df[["Startup Name", "Cluster"]].head(10))
+
+    print(clustered_df[["startup_name", "Cluster"]].head(10))
     print(clustered_df["Cluster"].value_counts())
-    print(clustered_df.groupby("Cluster")[numeric_columns].mean().round(2))
+    print(clustered_df.groupby("Cluster")[NUMERIC_COLUMNS].mean().round(2).to_string())
 
 
 if __name__ == "__main__":
