@@ -16,15 +16,19 @@ st.caption(
 
 api_url = st.sidebar.text_input(
     "API address", value=os.environ.get("STARTUP_API_URL", "http://127.0.0.1:8000")
-)
+).rstrip("/")
 
-INDUSTRIES = ["All", "AI", "Cybersecurity", "E-Commerce", "EdTech",
-              "FinTech", "Gaming", "HealthTech", "IoT"]
-REGIONS = ["All", "Asia", "Australia", "Europe", "North America", "South America"]
+# Fetch the filter options from the dataset so they adapt to new data.
+try:
+    options = httpx.get(f"{api_url}/startups/options", timeout=10).json()
+    industries = ["All"] + list(options.get("industries", []))
+    regions = ["All"] + list(options.get("regions", []))
+except (httpx.HTTPError, httpx.InvalidURL, ValueError):
+    industries, regions = ["All"], ["All"]
 
 col1, col2 = st.columns(2)
-industry = col1.selectbox("Industry", INDUSTRIES)
-region = col2.selectbox("Region", REGIONS)
+industry = col1.selectbox("Industry", industries)
+region = col2.selectbox("Region", regions)
 
 params = {}
 if industry != "All":
@@ -33,9 +37,7 @@ if region != "All":
     params["region"] = region
 
 try:
-    response = httpx.get(
-        f"{api_url.rstrip('/')}/funding/trends", params=params, timeout=10
-    )
+    response = httpx.get(f"{api_url}/funding/trends", params=params, timeout=10)
     response.raise_for_status()
     payload = response.json()
 except (httpx.HTTPError, httpx.InvalidURL) as error:

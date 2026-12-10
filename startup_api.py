@@ -21,6 +21,9 @@ app = FastAPI(title="Startup API", version="1.0.0")
 DATABASE_PATH = Path("data/startups.db")
 COLUMNS = list(STARTUP_COLUMNS.values())
 
+_trends_cache: dict = {}
+TRENDS_TTL_SECONDS = 60
+
 
 @contextmanager
 def open_database():
@@ -70,6 +73,7 @@ async def upload_startups(file: UploadFile = File(...)):
             f"INSERT INTO startups ({', '.join(COLUMNS)}) VALUES ({placeholders})",
             list(rows.itertuples(index=False, name=None)),
         )
+    _trends_cache.clear()
     return {"filename": file.filename, "rows_before": len(data), "rows_after": len(cleaned)}
 
 
@@ -98,10 +102,6 @@ def get_industries():
         return {"data": []}
     return {"data": records(summarize_industries(data))}
 
-_trends_cache: dict = {}
-TRENDS_TTL_SECONDS = 60
-
-
 @app.get("/funding/trends")
 def funding_trends(industry: str | None = None, region: str | None = None):
     """Total funding and startup count per founding year, optionally filtered.
@@ -126,3 +126,13 @@ def funding_trends(industry: str | None = None, region: str | None = None):
     result = records(summarize_funding_by_year(data))
     _trends_cache[key] = (now, result)
     return {"cached": False, "data": result}
+
+
+@app.get("/startups/options")
+def startup_options():
+    """Distinct industry and region values, so the UI adapts to the dataset."""
+    with open_database() as connection:
+        data = pd.read_sql_query("SELECT DISTINCT industry, region FROM startups", connection)
+    industries = sorted(value for value in data["industry"].dropna().unique())
+    regions = sorted(value for value in data["region"].dropna().unique())
+    return {"industries": industries, "regions": regions}

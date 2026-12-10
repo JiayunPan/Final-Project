@@ -45,3 +45,20 @@ def test_trends_endpoint_and_industry_filter(startup_client):
     ai_count = sum(row["startup_count"] for row in ai_rows)
     all_count = sum(row["startup_count"] for row in all_rows)
     assert 0 < ai_count < all_count
+
+
+def test_options_come_from_the_dataset(startup_client):
+    startup_client.post("/startups/upload", files={"file": ("s.csv", CSV, "text/csv")})
+    options = startup_client.get("/startups/options").json()
+    assert options["industries"] == ["AI", "FinTech"]
+    assert options["regions"] == ["Asia", "Europe"]
+
+
+def test_cache_is_cleared_when_new_data_is_uploaded(startup_client):
+    startup_client.post("/startups/upload", files={"file": ("s.csv", CSV, "text/csv")})
+    startup_client.get("/funding/trends")                      # miss -> fills cache
+    assert startup_client.get("/funding/trends").json()["cached"] is True
+
+    startup_client.post("/startups/upload", files={"file": ("s.csv", CSV, "text/csv")})
+    # upload cleared the cache, so the next call recomputes
+    assert startup_client.get("/funding/trends").json()["cached"] is False
