@@ -36,7 +36,7 @@ those endpoints to render interactive charts.
 | Member | Feature | What a user can do |
 |--------|---------|--------------------|
 | Winnie | Company comparison | Compare companies by growth, financial performance, and competitive positioning |
-| Olga Almazova | Industry / sector analysis | Identify top industry verticals by comparing investment activity across sectors |
+| Olga Almazova | Industry / sector analysis | Rank industries by total funding, average funding, or number of startups |
 | Jiayun Pan | Funding trends by founding year | View total funding and number of startups per founding year, with an industry / region filter (cached endpoint) |
 | Adriana Tarazona Villaverde | _TBD_ | _TBD_ |
 
@@ -108,3 +108,20 @@ duplicates and rows missing a startup name or industry, and preserves other
 missing values. It does not automatically remove outliers, because large
 funding amounts can be valid. Industry funding totals describe this dataset;
 they do not measure investment returns or constitute investment advice.
+
+## Industry funding dashboard
+
+Run the API and upload `data/startup_data.csv` using `POST /startups/upload`
+at `http://127.0.0.1:8000/docs`. Then run:
+
+```bash
+streamlit run app/industries.py
+```
+
+The page reads `GET /industries` from the API. Select a ranking measure and
+the number of industries to compare. The chart and table show the same ranked
+industries, including their startup counts and the number with funding data.
+Missing funding is excluded from funding totals and averages. An industry with
+no funding data is excluded when ranking by funding, but can still be ranked
+by startup count. Use the sidebar or the `STARTUP_API_URL` environment variable
+to point the page to a different API address.
