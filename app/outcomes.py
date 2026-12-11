@@ -215,8 +215,7 @@ st.caption("Pick an outcome to group by, filter to an industry, and compare what
 if "api_url" not in st.session_state:
     st.session_state.api_url = running_api()
 
-with st.sidebar:
-    api_url = st.text_input("API address", key="api_url")
+api_url = st.session_state.api_url
 
 try:
     industry_rows = api_get(api_url, "/industries").get("data", [])
