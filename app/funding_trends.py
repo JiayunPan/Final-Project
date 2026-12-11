@@ -14,9 +14,7 @@ st.caption(
     "The dataset has no funding date, so the time axis is the founding year."
 )
 
-api_url = st.sidebar.text_input(
-    "API address", value=os.environ.get("STARTUP_API_URL", "http://127.0.0.1:8000")
-).rstrip("/")
+api_url = os.environ.get("STARTUP_API_URL", "http://127.0.0.1:8000")
 
 # Fetch the filter options from the dataset so they adapt to new data.
 try:

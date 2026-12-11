@@ -1,14 +1,12 @@
-# Final-Project — VC & Startup Funding Dashboard
+# Startup Funding Dashboard
 
-An interactive dashboard for exploring startup venture-capital (VC) funding data.
-Users can compare companies, industries, and funding patterns through a set of
-API-driven visualizations.
+An interactive dashboard for exploring startup funding, comparing companies and industries, and identifying financial relationships and market trends to support investment research.
 
 ## Overview
 
 The project follows a simple data pipeline:
 
-**CSV dataset → SQLite database → FastAPI endpoints → Streamlit dashboard**
+**CSV dataset → SQLite database → FastAPI → Streamlit**
 
 Raw startup data is loaded into a shared SQLite database. A FastAPI backend
 exposes endpoints that query the database, and the Streamlit front end calls
@@ -24,21 +22,14 @@ those endpoints to render interactive charts.
 - Note: the dataset has **no funding-date column**, so time-based analysis
   uses `Year Founded` (vintage-year view).
 
-## Tech Stack
-
-- **Database:** SQLite
-- **Backend / API:** FastAPI
-- **Frontend / Visualization:** Streamlit
-- **Language:** Python
-
 ## Features
 
 | Member | Feature | What a user can do |
 |--------|---------|--------------------|
-| Winnie | Company comparison | Compare companies by growth, financial performance, and competitive positioning |
-| Olga Almazova | Industry / sector analysis | Rank industries by total funding, average funding, or number of startups |
+| Winnie | Relationship and peer group analysis | Explore correlations between startup characteristics and identify similar companies using K-means clustering. |
+| Olga Almazova | Industry / sector analysis | Identify top industry verticals by comparing investment activity across sectors |
 | Jiayun Pan | Funding trends by founding year | View total funding and number of startups per founding year, with an industry / region filter (cached endpoint) |
-| Adriana Tarazona Villaverde | Outcome profiling and capital efficiency | Compare startups by exit status or profitability, see median funding, valuation, and value per dollar raised, and rank a top 10 by that ratio |
+| Adriana Tarazona Villaverde | Outcome analysis | Compare startups by profitability and exit status and explore capital efficiency. |
 
 _PR links for each feature will be added here as they are merged._
 
@@ -90,7 +81,7 @@ pytest # (tests to be added)
 
 ## Team
 
-- Winnie
+- Winnie Gao
 - Olga Almazova
 - Jiayun Pan
 - Adriana Tarazona Villaverde
@@ -108,6 +99,13 @@ duplicates and rows missing a startup name or industry, and preserves other
 missing values. It does not automatically remove outliers, because large
 funding amounts can be valid. Industry funding totals describe this dataset;
 they do not measure investment returns or constitute investment advice.
+
+## Homepage and Navigation 
+
+The homepage provides dataset overview metrics and a searchable startup directory. Sidebar navigation connects all four analytical features into one Streamlit application.
+
+- `app/home.py` — Homepage and company search.
+- `app/dashboard.py` — Shared navigation and application entry point.
 
 ## Outcome Profiling (Adriana Tarazona Villaverde)
 
@@ -171,7 +169,7 @@ The page also uses the existing `GET /health`, `GET /industries`, and `GET /star
 - The page theme is the dark theme in `.streamlit/config.toml`.
 - `streamlit` and `httpx` are listed in `requirements.txt` with the existing FastAPI and pandas requirements.
 
-## Industry funding dashboard
+## Industry Funding Dashboard (Olga Almazova)
 
 Run the API and upload `data/startup_data.csv` using `POST /startups/upload`
 at `http://127.0.0.1:8000/docs`. Then run:
@@ -187,3 +185,23 @@ Missing funding is excluded from funding totals and averages. An industry with
 no funding data is excluded when ranking by funding, but can still be ranked
 by startup count. Use the sidebar or the `STARTUP_API_URL` environment variable
 to point the page to a different API address.
+
+## Relationship and Peer Group Analysis (Winnie Gao)
+
+This feature allows investors to explore relationships between startup characteristics and identify companies with similar profiles.
+
+- Industry and region filters.
+- Pearson correlation heatmap and interactive scatterplot.
+- K-means clustering with customizable characteristics and slidebar for cluster counts.
+- Standardization of variables before clustering.
+- Silhouette score and summary table for interpreting peer groups.
+
+The calculations are handled in `data_pipeline/correlation_clustering.py` through the `/correlation` and `/clustering` API endpoints. Results are displayed in `app/correlation_dashboard.py`.
+
+Correlation does not imply causation, and clustering is used to explore company similarities rather than predict future performance.
+
+### Tests
+
+`tests/test_correlation_clustering.py` covers correlation accuracy, clustering, and invalid cluster counts. All three tests passed during individual feature testing.
+
+Pull request: [#10](https://github.com/JiayunPan/Final-Project/pull/10)

@@ -13,9 +13,7 @@ st.caption(
     "Compare the industries represented in the dataset by funding and startup count."
 )
 
-api_url = st.sidebar.text_input(
-    "API address", value=os.environ.get("STARTUP_API_URL", "http://127.0.0.1:8000")
-)
+api_url = os.environ.get("STARTUP_API_URL", "http://127.0.0.1:8000")
 
 try:
     response = httpx.get(f"{api_url.rstrip('/')}/industries", timeout=10)
