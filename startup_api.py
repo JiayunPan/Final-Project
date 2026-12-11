@@ -8,8 +8,8 @@ from pathlib import Path
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 
-from data_pipeline.startup_processing import STARTUP_COLUMNS, prepare_startups, summarize_industries
-
+from data_pipeline.startup_processing import STARTUP_COLUMNS, NUMERIC_COLUMNS, prepare_startups, summarize_industries
+from data_pipeline.correlation_clustering import (calculate_correlation, perform_clustering, filter_companies)
 
 app = FastAPI(title="Startup API", version="1.0.0")
 DATABASE_PATH = Path("data/startups.db")
@@ -91,3 +91,68 @@ def get_industries():
     if data.empty:
         return {"data": []}
     return {"data": records(summarize_industries(data))}
+
+@app.get("/correlation")
+def get_correlation(
+    columns: list[str] = Query(default = NUMERIC_COLUMNS),
+    industry: str = "All",
+    region: str = "All"
+):
+    with open_database() as connection:
+        df = pd.read_sql_query("SELECT * FROM startups", connection)
+
+    df = filter_companies(df, industry, region)
+
+    try:
+        if any(column not in NUMERIC_COLUMNS for column in columns):
+            raise ValueError("Invalid variable selected.")
+
+        if len(set(columns)) != len(columns):
+            raise ValueError("Select distinct variables.")
+
+        correlation = calculate_correlation(df, columns)
+
+    except ValueError as error:
+        raise HTTPException(status_code = 400, detail = str(error))
+
+    return {
+        "columns": columns,
+        "company_count": len(df),
+        "correlation": records(correlation),
+        "data": records(df)
+    }
+
+@app.get("/clustering")
+def get_clustering(
+    columns: list[str] = Query(default = NUMERIC_COLUMNS),
+    industry: str = "All",
+    region: str = "All",
+    k: int = 4
+):
+    with open_database() as connection:
+        df = pd.read_sql_query("SELECT * FROM startups", connection)
+
+    df = filter_companies(df, industry, region)
+
+    try:
+        if any(column not in NUMERIC_COLUMNS for column in columns):
+            raise ValueError("Invalid variable selected.")
+
+        if len(set(columns)) != len(columns):
+            raise ValueError("Select distinct variables.")
+
+        clustered_df, score = perform_clustering(df, columns, k)
+
+    except ValueError as error:
+        raise HTTPException(status_code = 400, detail = str(error))
+
+    summary = clustered_df.groupby("Cluster")[columns].mean().reset_index()
+
+    return {
+        "columns": columns,
+        "company_count": len(clustered_df),
+        "k": k,
+        "silhouette_score": score,
+        "summary": records(summary),
+        "data": records(clustered_df)
+    }
