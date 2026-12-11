@@ -1,6 +1,10 @@
 """Prepare startup records and summarize funding by industry."""
 
 import pandas as pd
+import logging
+
+
+logger = logging.getLogger(__name__)
 
 from .data_processor import remove_duplicates
 
@@ -66,6 +70,44 @@ def summarize_industries(data):
         ["total_funding_musd", "industry"], ascending=[False, True], na_position="last"
     ).reset_index(drop=True)
 
+
+#part of Adriana´s feature
+def summarize_outcomes(data, dimension):
+    """Summarize funding efficiency for one outcome column.
+
+    Args:
+        data: Cleaned startup table, one row per company.
+        dimension: ``"profitable"`` or ``"exit_status"``.
+
+    Returns:
+        DataFrame: One row per group, with the company count and the median
+        funding, valuation, valuation multiple, revenue multiple, and employees.
+
+    Raises:
+        ValueError: If dimension is not ``"profitable"`` or ``"exit_status"``.
+    """
+    if dimension not in {"profitable", "exit_status"}:
+        logger.error("Unsupported outcome dimension: %s", dimension)
+        raise ValueError(f"Unsupported outcome dimension: {dimension}")
+
+    # A funding amount of zero cannot be used as a divisor.
+    comparable = data.loc[data["funding_amount_musd"] > 0].copy()
+    comparable["valuation_multiple"] = (
+        comparable["valuation_musd"] / comparable["funding_amount_musd"]
+    )
+    comparable["revenue_multiple"] = (
+        comparable["revenue_musd"] / comparable["funding_amount_musd"]
+    )
+
+    summary = comparable.groupby(dimension).agg(
+        startup_count=("startup_name", "size"),
+        median_funding_musd=("funding_amount_musd", "median"),
+        median_valuation_musd=("valuation_musd", "median"),
+        median_valuation_multiple=("valuation_multiple", "median"),
+        median_revenue_multiple=("revenue_multiple", "median"),
+        median_employees=("employees", "median"),
+    )
+    return summary.reset_index().round(2) 
 def summarize_funding_by_year(data):
     """Total funding and startup count per founding year (vintage view)."""
     summary = data.groupby("year_founded", as_index=False).agg(
