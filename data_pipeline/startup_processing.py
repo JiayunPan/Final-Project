@@ -108,3 +108,12 @@ def summarize_outcomes(data, dimension):
         median_employees=("employees", "median"),
     )
     return summary.reset_index().round(2) 
+def summarize_funding_by_year(data):
+    """Total funding and startup count per founding year (vintage view)."""
+    summary = data.groupby("year_founded", as_index=False).agg(
+        startup_count=("startup_name", "size"),
+        funding_records=("funding_amount_musd", "count"),
+        total_funding_musd=("funding_amount_musd", lambda values: values.sum(min_count=1)),
+        average_funding_musd=("funding_amount_musd", "mean"),
+    )
+    return summary.sort_values("year_founded").reset_index(drop=True)

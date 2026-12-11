@@ -1,6 +1,7 @@
 """Startup dataset API, separate from the existing movie API."""
 
 import io
+import time
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -9,7 +10,15 @@ from typing import Optional
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 
-from data_pipeline.startup_processing import STARTUP_COLUMNS, prepare_startups, summarize_industries, summarize_outcomes
+from data_pipeline.startup_processing import (
+    STARTUP_COLUMNS,
+    NUMERIC_COLUMNS,
+    prepare_startups,
+    summarize_funding_by_year,
+    summarize_industries,
+    summarize_outcomes,
+)
+
 from src.middleware import log_requests
 from src.models import (
     EfficiencyResponse,
@@ -20,11 +29,19 @@ from src.models import (
     StartupUploadResponse,
 )
 
+from data_pipeline.correlation_clustering import (
+    calculate_correlation,
+    perform_clustering,
+    filter_companies,
+)
 
 app = FastAPI(title="Startup API", version="1.0.0")
 app.middleware("http")(log_requests)
 DATABASE_PATH = Path("data/startups.db")
 COLUMNS = list(STARTUP_COLUMNS.values())
+
+_trends_cache: dict = {}
+TRENDS_TTL_SECONDS = 60
 
 
 @contextmanager
@@ -75,6 +92,7 @@ async def upload_startups(file: UploadFile = File(...)):
             f"INSERT INTO startups ({', '.join(COLUMNS)}) VALUES ({placeholders})",
             list(rows.itertuples(index=False, name=None)),
         )
+    _trends_cache.clear()
     return {"filename": file.filename, "rows_before": len(data), "rows_after": len(cleaned)}
 
 
@@ -165,3 +183,106 @@ def get_efficiency(
     with open_database() as connection:
         rows = connection.execute(query, params).fetchall()
     return {"data": [dict(row) for row in rows], "min_funding": min_funding}
+  
+@app.get("/funding/trends")
+def funding_trends(industry: str | None = None, region: str | None = None):
+    """Total funding and startup count per founding year, optionally filtered.
+
+    Results are cached per (industry, region) with a time-to-live (TTL).
+    """
+    key = (industry, region)
+    now = time.time()
+    cached = _trends_cache.get(key)
+    if cached is not None and now - cached[0] < TRENDS_TTL_SECONDS:
+        return {"cached": True, "data": cached[1]}
+
+    with open_database() as connection:
+        data = pd.read_sql_query("SELECT * FROM startups", connection)
+    if data.empty:
+        return {"cached": False, "data": []}
+    if industry:
+        data = data[data["industry"].str.lower() == industry.lower()]
+    if region:
+        data = data[data["region"].str.lower() == region.lower()]
+
+    result = records(summarize_funding_by_year(data))
+    _trends_cache[key] = (now, result)
+    return {"cached": False, "data": result}
+
+  
+@app.get("/startups/options")
+def startup_options():
+    """Distinct industry and region values, so the UI adapts to the dataset."""
+    with open_database() as connection:
+        data = pd.read_sql_query("SELECT DISTINCT industry, region FROM startups", connection)
+    industries = sorted(value for value in data["industry"].dropna().unique())
+    regions = sorted(value for value in data["region"].dropna().unique())
+    return {"industries": industries, "regions": regions}
+
+  
+@app.get("/correlation")
+def get_correlation(
+    columns: list[str] = Query(default = NUMERIC_COLUMNS),
+    industry: str = "All",
+    region: str = "All"
+):
+    with open_database() as connection:
+        df = pd.read_sql_query("SELECT * FROM startups", connection)
+
+    df = filter_companies(df, industry, region)
+
+    try:
+        if any(column not in NUMERIC_COLUMNS for column in columns):
+            raise ValueError("Invalid variable selected.")
+
+        if len(set(columns)) != len(columns):
+            raise ValueError("Select distinct variables.")
+
+        correlation = calculate_correlation(df, columns)
+
+    except ValueError as error:
+        raise HTTPException(status_code = 400, detail = str(error))
+
+    return {
+        "columns": columns,
+        "company_count": len(df),
+        "correlation": records(correlation),
+        "data": records(df)
+    }
+
+  
+@app.get("/clustering")
+def get_clustering(
+    columns: list[str] = Query(default = NUMERIC_COLUMNS),
+    industry: str = "All",
+    region: str = "All",
+    k: int = 4
+):
+    with open_database() as connection:
+        df = pd.read_sql_query("SELECT * FROM startups", connection)
+
+    df = filter_companies(df, industry, region)
+
+    try:
+        if any(column not in NUMERIC_COLUMNS for column in columns):
+            raise ValueError("Invalid variable selected.")
+
+        if len(set(columns)) != len(columns):
+            raise ValueError("Select distinct variables.")
+
+        clustered_df, score = perform_clustering(df, columns, k)
+
+    except ValueError as error:
+        raise HTTPException(status_code = 400, detail = str(error))
+
+    summary = clustered_df.groupby("Cluster")[columns].mean().reset_index()
+
+    return {
+        "columns": columns,
+        "company_count": len(clustered_df),
+        "k": k,
+        "silhouette_score": score,
+        "summary": records(summary),
+        "data": records(clustered_df)
+    }
+
