@@ -205,3 +205,70 @@ Correlation does not imply causation, and clustering is used to explore company 
 `tests/test_correlation_clustering.py` covers correlation accuracy, clustering, and invalid cluster counts. All three tests passed during individual feature testing.
 
 Pull request: [#10](https://github.com/JiayunPan/Final-Project/pull/10)
+
+## Funding Trends by Founding Year (Jiayun Pan)
+
+This feature shows how startup funding changes over time — the total funding
+and the number of startups per founding year — and lets a user filter by
+industry and region to answer questions like which years AI startups raised
+the most. Because the dataset has no funding date, the time axis is the
+founding year (a vintage-year view).
+
+The page does not read the database directly. It sends HTTP requests to the
+API, and the API reads `data/startups.db`.
+
+### Running the feature
+
+Run the API and upload `data/startup_data.csv` once through
+`POST /startups/upload` at `http://127.0.0.1:8000/docs`, then start the page:
+
+```bash
+uvicorn startup_api:app --reload
+streamlit run app/funding_trends.py
+```
+
+The page opens at `http://localhost:8501`. The **Industry** and **Region**
+dropdowns are filled from the dataset, so they adapt to new data. A line chart
+shows total funding per founding year, a bar chart shows the number of startups
+per year, and a table lists the totals, averages, and counts.
+
+### API endpoints
+
+Both routes are in `startup_api.py`.
+
+`GET /funding/trends?industry=&region=`
+Reads the `startups` table, applies the optional industry and region filters,
+and calls `summarize_funding_by_year`. The response is `{cached, data}`, where
+`data` is a list of `{year_founded, startup_count, funding_records,
+total_funding_musd, average_funding_musd}` ordered by year.
+
+`GET /startups/options`
+Returns the distinct industries and regions in the dataset, used to fill the
+filter dropdowns so they adapt to any dataset.
+
+### Aggregation
+
+`summarize_funding_by_year(data)` in `data_pipeline/startup_processing.py`
+groups the startups by `year_founded` and returns, per year, the startup count,
+the number of rows with funding data, the total funding, and the average
+funding (in millions of USD).
+
+### Caching
+
+The `/funding/trends` endpoint caches each result under a key that includes the
+request parameters — `(industry, region)` — so different filters are cached
+separately, and a repeated request with the same filter reuses the cached
+response instead of re-querying the database. Entries expire after a TTL, and
+the cache is cleared whenever a new CSV is uploaded through
+`POST /startups/upload`, so results update when the data changes. This is the
+cache invalidation required for the Interactive Visualization track.
+
+### Tests
+
+`tests/test_funding_trends.py` has four tests: that the aggregation groups by
+founding year correctly, that the endpoint returns data and an industry filter
+lowers the counts, that the filter options come from the dataset, and that the
+cache is cleared after a new upload. All four passed during individual feature
+testing.
+
+Pull request: [#8](https://github.com/JiayunPan/Final-Project/pull/8)
