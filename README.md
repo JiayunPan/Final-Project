@@ -31,7 +31,12 @@ those endpoints to render interactive charts.
 | Jiayun Pan | Funding trends by founding year | View total funding and number of startups per founding year, with an industry / region filter (cached endpoint) |
 | Adriana Tarazona Villaverde | Outcome analysis | Compare startups by profitability and exit status and explore capital efficiency. |
 
-_PR links for each feature will be added here as they are merged._
+### Feature Pull Requests
+
+- Winnie Gao: [#10](https://github.com/JiayunPan/Final-Project/pull/10)
+- Olga Almazova: [#9](https://github.com/JiayunPan/Final-Project/pull/9)
+- Jiayun Pan: [#8](https://github.com/JiayunPan/Final-Project/pull/8)
+- Adriana Tarazona Villaverde: [#11](https://github.com/JiayunPan/Final-Project/pull/11)
 
 ## Project Structure
 
@@ -181,7 +186,13 @@ The page also uses the existing `GET /health`, `GET /industries`, and `GET /star
 - The page theme is the dark theme in `.streamlit/config.toml`.
 - `streamlit` and `httpx` are listed in `requirements.txt` with the existing FastAPI and pandas requirements.
 
-Pull Request: [PR #11](https://github.com/JiayunPan/Final-Project/pull/11)
+### Tests
+
+`tests/test_outcome_dashboard.py` covers outcome group comparisons, industry filtering, capital efficiency rankings, empty and single
+outcome results, API connection errors, and integration with the
+uploaded dataset.
+
+Pull request: [#11](https://github.com/JiayunPan/Final-Project/pull/11)
 
 ## Industry Funding Dashboard (Olga Almazova)
 
@@ -200,7 +211,12 @@ no funding data is excluded when ranking by funding, but can still be ranked
 by startup count. Use the sidebar or the `STARTUP_API_URL` environment variable
 to point the page to a different API address.
 
-Pull Request: [PR #9](https://github.com/JiayunPan/Final-Project/pull/9)
+### Tests
+
+`tests/test_industry_dashboard.py` covers industry rankings, missing funding values, empty and single industry results,
+API connection errors, and integration with the uploaded dataset.
+
+Pull request: [#9](https://github.com/JiayunPan/Final-Project/pull/9)
 
 ## Relationship and Peer Group Analysis (Winnie Gao)
 
