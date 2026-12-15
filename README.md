@@ -33,15 +33,17 @@ those endpoints to render interactive charts.
 
 _PR links for each feature will be added here as they are merged._
 
-## Project Structure (planned)
+## Project Structure
 
 ```
 Final-Project/
-├── data/        # raw dataset + SQLite database
-├── api/         # FastAPI backend (endpoints)
-├── app/         # Streamlit dashboard
-├── tests/       # tests (one per member feature)
-├── team/        # each member's planned-feature notes
+├── data/              # dataset CSV and the SQLite database (startups.db)
+├── data_pipeline/     # data cleaning, validation, and analysis functions
+├── src/               # shared helpers (response models, database, middleware)
+├── app/               # Streamlit pages (dashboard.py is the entry point)
+├── tests/             # tests — one per member's feature
+├── team/              # each member's planned-feature notes
+├── startup_api.py     # FastAPI backend (all endpoints)
 ├── requirements.txt
 └── README.md
 ```
@@ -55,28 +57,38 @@ cd Final-Project
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 
-pip install -r requirements.txt  # (to be added)
+pip install -r requirements.txt
 ```
 
 ## Data & Database
 
-- Download the dataset from the Kaggle link above and place the CSV in `data/`.
-- Initialize the SQLite database: _(initialization command to be added)_
+The app stores data in a SQLite database at `data/startups.db`. To create and
+populate it, start the API (below), open `http://127.0.0.1:8000/docs`, and use
+**POST `/startups/upload`** to upload `data/startup_data.csv`. The upload
+cleans the data and writes it to the database.
 
 ## Running the App
 
-```bash
-# Start the API (FastAPI)
-uvicorn api.main:app --reload        # (path to be confirmed)
+Run the API and the dashboard in two separate terminals:
 
-# Start the dashboard (Streamlit)
-streamlit run app/dashboard.py       # (path to be confirmed)
+```bash
+# Terminal 1 — start the API (FastAPI)
+uvicorn startup_api:app --reload
+
+# Terminal 2 — start the dashboard (Streamlit)
+streamlit run app/dashboard.py
 ```
+
+The dashboard opens at `http://localhost:8501`, with a sidebar linking the home
+page and each member's feature. (Upload the CSV once, as described in
+*Data & Database*, so the pages have data.)
 
 ## Tests
 
+Run the full test suite from the project root:
+
 ```bash
-pytest # (tests to be added)
+python -m pytest
 ```
 
 ## Team
