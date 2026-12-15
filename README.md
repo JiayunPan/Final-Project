@@ -181,6 +181,8 @@ The page also uses the existing `GET /health`, `GET /industries`, and `GET /star
 - The page theme is the dark theme in `.streamlit/config.toml`.
 - `streamlit` and `httpx` are listed in `requirements.txt` with the existing FastAPI and pandas requirements.
 
+Pull Request: [PR #11](https://github.com/JiayunPan/Final-Project/pull/11)
+
 ## Industry Funding Dashboard (Olga Almazova)
 
 Run the API and upload `data/startup_data.csv` using `POST /startups/upload`
@@ -197,6 +199,8 @@ Missing funding is excluded from funding totals and averages. An industry with
 no funding data is excluded when ranking by funding, but can still be ranked
 by startup count. Use the sidebar or the `STARTUP_API_URL` environment variable
 to point the page to a different API address.
+
+Pull Request: [PR #9](https://github.com/JiayunPan/Final-Project/pull/9)
 
 ## Relationship and Peer Group Analysis (Winnie Gao)
 
